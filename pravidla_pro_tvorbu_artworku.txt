@@ -1,0 +1,12 @@
+Seznam pravidel pro tvorbu Artworku:
+
+1. 	Žádní živí lidé, kteří neposkytli výslovný souhlas
+2. 	Žádné copyrightované assety (ani na část obrázku)
+3. 	Je dovoleno používat CC0 a CC1 s atribucí v adresáři attribution
+4.a 	Snažte se udělat, aby každá karta měla svůj vlastní styl
+4.b 	4.a může být rozšířeno na karty stejného typu, ze stejné série
+5.	Každá karta musí mít rozlišení 2382x1602px (nebo alespoň být přibli 3:2 či 55:37 jsou dostačující poměry)
+6.	Formát karet je .png (popřípadě .jpg, které bude v procesu přecedeno)
+7.	Zapisujte se do tabulky při tvorbě karet
+8.	Dbejte na to, že přes část artworku může být abbilita (sice je semi-průhledná, ale!)
+ 
