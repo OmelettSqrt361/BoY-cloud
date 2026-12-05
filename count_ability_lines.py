@@ -42,7 +42,7 @@ else:
     TK_IMPORT_ERROR = None
 
 FONT_EXTENSIONS = {".ttf", ".otf", ".ttc", ".otc"}
-DEFAULT_SIZE = 56
+DEFAULT_SIZE = 48
 DEFAULT_WIDTH = 510
 
 
