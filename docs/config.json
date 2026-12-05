@@ -14,12 +14,38 @@
     "cards/"
   ],
   "fieldAliases": {
-    "id": ["id", "card id", "card no", "card number", "number", "no", "code"],
-    "name": ["name", "card name", "title", "card title"],
-    "type": ["type", "card type", "category", "kind"],
-    "faction": ["faction", "clan", "nation", "race", "class", "element"],
-    "rarity": ["rarity", "rank", "tier"],
-    "description": ["description", "effect", "ability", "rules text", "card text", "text", "flavour text", "flavor text"],
-    "artwork": ["artwork", "artwork path", "image", "image path", "illustration", "illustration path"]
+    "id": [
+      "id",
+      "card id",
+      "card no",
+      "card number",
+      "number",
+      "no",
+      "code",
+      "card code",
+      "serial"
+    ],
+    "name": [
+      "name",
+      "card name",
+      "title",
+      "card title",
+      "display name",
+      "character name",
+      "unit name",
+      "name en",
+      "name (en)"
+    ],
+    "artwork": [
+      "artwork",
+      "artwork path",
+      "artwork url",
+      "image",
+      "image path",
+      "image url",
+      "illustration",
+      "illustration path",
+      "art"
+    ]
   }
 }

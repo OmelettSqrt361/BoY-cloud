@@ -36,14 +36,7 @@
         <span class="search-icon" aria-hidden="true">⌕</span>
         <input id="searchInput" type="search" placeholder="Search cards…" autocomplete="off" disabled>
       </label>
-      <label class="filter-field" id="typeFilterWrap" hidden>
-        <span>Type</span>
-        <select id="typeFilter" disabled><option value="">All types</option></select>
-      </label>
-      <label class="filter-field" id="factionFilterWrap" hidden>
-        <span>Faction</span>
-        <select id="factionFilter" disabled><option value="">All factions</option></select>
-      </label>
+      <div class="dynamic-filters" id="dynamicFilters" aria-label="Filters from spreadsheet"></div>
       <label class="filter-field sort-field">
         <span>Sort</span>
         <select id="sortSelect" disabled>
@@ -91,7 +84,6 @@
         </div>
       </div>
       <div class="detail-info">
-        <div class="detail-summary" id="detailSummary"></div>
         <div class="detail-fields" id="detailFields"></div>
       </div>
     </div>

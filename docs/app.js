@@ -8,6 +8,8 @@
     files: [],
     cards: [],
     filteredCards: [],
+    headers: [],
+    filterDefinitions: [],
     selectedCard: null,
     selectedArtworkIndex: 0
   };
@@ -17,11 +19,10 @@
 
   async function init() {
     [
-      "repoLink", "cardCount", "searchInput", "typeFilterWrap", "typeFilter",
-      "factionFilterWrap", "factionFilter", "sortSelect", "clearFilters",
+      "repoLink", "cardCount", "searchInput", "dynamicFilters", "sortSelect", "clearFilters",
       "statusLine", "cardList", "emptyState", "detailDialog", "detailId",
       "detailTitle", "closeDetail", "detailMainArt", "openArtwork",
-      "alternateArtworks", "thumbnailStrip", "detailSummary", "detailFields",
+      "alternateArtworks", "thumbnailStrip", "detailFields",
       "artworkDialog", "artworkCaption", "closeArtwork", "openOriginal",
       "largeArtwork", "previousArtwork", "nextArtwork", "artworkIndex"
     ].forEach(id => { el[id] = document.getElementById(id); });
@@ -39,41 +40,43 @@
       }
       setStatus(`Loading ${workbookPath}…`);
       const workbook = await loadWorkbook(workbookPath);
+      state.headers = workbook.headers;
       state.cards = workbook.rows.map((row, index) => buildCard(row, index, workbook.headers)).filter(Boolean);
-      if (!state.cards.length) throw new Error("The workbook was found, but no card rows could be read. Check the header row and the name column.");
+      if (!state.cards.length) throw new Error("The workbook was found, but no card rows could be read. Check the header row and the card-name column.");
       populateFilters();
       enableControls();
       renderCards();
       const artworkCount = state.cards.reduce((total, card) => total + card.artworks.length, 0);
-      setStatus(`${state.cards.length} cards loaded · ${artworkCount} matching artwork files found`);
+      setStatus(`${state.cards.length} cards loaded from “${workbook.sheetName}” · ${state.filterDefinitions.length} filters from the spreadsheet · ${artworkCount} matching artwork files found`);
     } catch (error) {
       console.error(error);
       setStatus(error.message || "Something went wrong while loading the catalogue.", true);
       el.cardCount.textContent = "Catalogue unavailable";
-      el.cardList.innerHTML = "";
+      el.cardList.replaceChildren();
       el.emptyState.hidden = false;
       el.emptyState.querySelector(".empty-title").textContent = "Could not load the card catalogue";
-      el.emptyState.querySelector("p:last-child").textContent = `${error.message || "Unknown error"} Open the repository settings or check docs/config.json.`;
+      el.emptyState.querySelector("p:last-child").textContent = `${error.message || "Unknown error"} Check the repository settings or docs/config.json.`;
     }
   }
 
   function bindEvents() {
     el.searchInput.addEventListener("input", renderCards);
-    el.typeFilter.addEventListener("change", renderCards);
-    el.factionFilter.addEventListener("change", renderCards);
+    el.dynamicFilters.addEventListener("change", renderCards);
+    el.dynamicFilters.addEventListener("input", event => {
+      if (event.target.matches("input[type=number]")) renderCards();
+    });
     el.sortSelect.addEventListener("change", renderCards);
     el.clearFilters.addEventListener("click", () => {
       el.searchInput.value = "";
-      el.typeFilter.value = "";
-      el.factionFilter.value = "";
       el.sortSelect.value = "name-asc";
+      el.dynamicFilters.querySelectorAll("select, input").forEach(control => { control.value = ""; });
       renderCards();
     });
     el.closeDetail.addEventListener("click", () => el.detailDialog.close());
     el.detailDialog.addEventListener("click", event => {
       if (event.target === el.detailDialog) el.detailDialog.close();
     });
-    el.openArtwork.addEventListener("click", () => openArtworkViewer(0));
+    el.openArtwork.addEventListener("click", () => openArtworkViewer(state.selectedArtworkIndex));
     el.closeArtwork.addEventListener("click", () => el.artworkDialog.close());
     el.artworkDialog.addEventListener("click", event => {
       if (event.target === el.artworkDialog) el.artworkDialog.close();
@@ -106,6 +109,7 @@
       if (response.status === 403 || response.status === 429) {
         throw new Error("GitHub's unauthenticated API rate limit has been reached. Try again later, or set a generated file list in docs/config.json.");
       }
+      if (response.status === 404) throw new Error("GitHub could not find this repository or branch. Check that the repository is public and the owner, repository name, and branch in docs/config.json are correct.");
       throw new Error(`GitHub could not return the repository file list (${response.status}). Check the repository name and branch in docs/config.json.`);
     }
     const data = await response.json();
@@ -143,7 +147,7 @@
       const score = result.rows.length + (sheet.preferred ? 100000 : 0);
       if (!best || score > best.score) best = { ...result, sheetName: sheet.sheetName, score };
     }
-    if (!best) throw new Error("No usable table was found in the workbook. The first row of the card table should contain column headings, including a card name/title column.");
+    if (!best) throw new Error("No usable card table was found. The table needs a header row and a column identifying each card by name or title.");
     return best;
   }
 
@@ -154,9 +158,9 @@
     const aliases = state.config.fieldAliases || {};
     const nameAliases = (aliases.name || []).map(normalizeHeader);
     const idAliases = (aliases.id || []).map(normalizeHeader);
-    for (let i = 0; i < Math.min(matrix.length, 30); i++) {
+    for (let i = 0; i < Math.min(matrix.length, 40); i++) {
       const values = (matrix[i] || []).map(normalizeHeader);
-      const hasName = values.some(value => nameAliases.includes(value));
+      const hasName = values.some(value => nameAliases.includes(value) || looksLikeNameHeader(value));
       const hasId = values.some(value => idAliases.includes(value));
       const nonEmpty = values.filter(Boolean).length;
       const score = (hasName ? 100 : 0) + (hasId ? 12 : 0) + Math.min(nonEmpty, 12);
@@ -181,29 +185,22 @@
     return { headers, rows };
   }
 
-  function buildCard(row, index, headers) {
+  function buildCard(row, index) {
     const keys = Object.keys(row);
-    const nameKey = findAliasKey(keys, "name");
+    const nameKey = findAliasKey(keys, "name") || keys.find(looksLikeNameHeader) || "";
     const name = nameKey ? row[nameKey] : "";
     if (!name) return null;
     const idKey = findAliasKey(keys, "id");
-    const typeKey = findAliasKey(keys, "type");
-    const factionKey = findAliasKey(keys, "faction");
-    const rarityKey = findAliasKey(keys, "rarity");
-    const descriptionKey = findAliasKey(keys, "description");
-    const artworkKey = findAliasKey(keys, "artwork");
     const id = (idKey && row[idKey]) || String(index + 1);
+    const artworkKey = findAliasKey(keys, "artwork");
     const artworks = findArtworkFiles({ name, id, artworkValue: artworkKey ? row[artworkKey] : "" });
     return {
       key: `${normalizeSlug(id)}-${index}`,
       id,
+      idKey,
       name,
-      type: typeKey ? row[typeKey] : "",
-      faction: factionKey ? row[factionKey] : "",
-      rarity: rarityKey ? row[rarityKey] : "",
-      description: descriptionKey ? row[descriptionKey] : "",
+      nameKey,
       row,
-      headers,
       artworks
     };
   }
@@ -260,63 +257,113 @@
     return candidates.find(path => path.toLowerCase().endsWith(`/${cleaned.toLowerCase()}`)) || null;
   }
 
-  function normalizeHeader(value) {
-    return String(value || "").toLowerCase().trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
-  }
-
-  function normalizeSlug(value) {
-    return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  }
-
-  function containsWholeSlug(haystack, needle) {
-    return (`-${haystack}-`).includes(`-${needle}-`);
-  }
-
-  function escapeRegExp(value) {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
-
-  function fileUrl(path) {
-    if (/^https?:\/\//i.test(path)) return path;
-    const { owner, name, branch } = state.config.repository;
-    return `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/${encodeURIComponent(branch)}/${path.split("/").map(encodeURIComponent).join("/")}`;
-  }
-
   function populateFilters() {
-    fillFilter(el.typeFilter, state.cards.map(card => card.type), "All types");
-    fillFilter(el.factionFilter, state.cards.map(card => card.faction), "All factions");
-    el.typeFilterWrap.hidden = ![...el.typeFilter.options].some(option => option.value);
-    el.factionFilterWrap.hidden = ![...el.factionFilter.options].some(option => option.value);
-  }
+    el.dynamicFilters.replaceChildren();
+    state.filterDefinitions = buildFilterDefinitions();
+    state.filterDefinitions.forEach((definition, index) => {
+      const label = document.createElement("label");
+      label.className = "filter-field dynamic-filter";
+      const caption = document.createElement("span");
+      caption.textContent = definition.label;
+      label.append(caption);
 
-  function fillFilter(select, values, firstLabel) {
-    const unique = [...new Set(values.map(value => String(value || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    select.innerHTML = "";
-    const first = document.createElement("option");
-    first.value = "";
-    first.textContent = firstLabel;
-    select.append(first);
-    unique.forEach(value => {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = value;
-      select.append(option);
+      if (definition.type === "select") {
+        const select = document.createElement("select");
+        select.dataset.filterKey = definition.key;
+        select.setAttribute("aria-label", `Filter by ${definition.label}`);
+        const all = document.createElement("option");
+        all.value = "";
+        all.textContent = `All ${definition.label.toLowerCase()}`;
+        select.append(all);
+        definition.values.forEach(value => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = value;
+          select.append(option);
+        });
+        label.append(select);
+      } else {
+        const range = document.createElement("span");
+        range.className = "number-range";
+        const min = document.createElement("input");
+        min.type = "number";
+        min.step = "any";
+        min.placeholder = String(definition.min);
+        min.dataset.filterKey = definition.key;
+        min.dataset.rangeEnd = "min";
+        min.setAttribute("aria-label", `${definition.label} minimum`);
+        const max = document.createElement("input");
+        max.type = "number";
+        max.step = "any";
+        max.placeholder = String(definition.max);
+        max.dataset.filterKey = definition.key;
+        max.dataset.rangeEnd = "max";
+        max.setAttribute("aria-label", `${definition.label} maximum`);
+        range.append(min, max);
+        label.append(range);
+      }
+      el.dynamicFilters.append(label);
     });
   }
 
+  function buildFilterDefinitions() {
+    const skipKeys = new Set([
+      findAliasKey(state.headers, "name") || state.headers.find(looksLikeNameHeader),
+      findAliasKey(state.headers, "id"),
+      findAliasKey(state.headers, "artwork")
+    ].filter(Boolean));
+    const definitions = [];
+    for (const header of state.headers) {
+      if (skipKeys.has(header)) continue;
+      const values = state.cards.map(card => card.row[header]).filter(value => value !== undefined && value !== "");
+      if (values.length < 2) continue;
+      const numericValues = values.map(parseNumericValue);
+      const numericCount = numericValues.filter(value => value !== null).length;
+      const unique = [...new Set(values)];
+      if (numericCount >= 5 && numericCount / values.length >= 0.82 && new Set(numericValues.filter(value => value !== null)).size >= 5) {
+        const nums = numericValues.filter(value => value !== null);
+        definitions.push({ key: header, label: header, type: "range", min: Math.min(...nums), max: Math.max(...nums) });
+      } else if (unique.length >= 2 && unique.length <= 32 && unique.every(value => value.length <= 65)) {
+        definitions.push({ key: header, label: header, type: "select", values: unique.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })) });
+      }
+    }
+    return definitions;
+  }
+
+  function parseNumericValue(value) {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const cleaned = String(value).trim().replace(/,/g, "");
+    if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null;
+    const number = Number(cleaned);
+    return Number.isFinite(number) ? number : null;
+  }
+
   function enableControls() {
-    [el.searchInput, el.typeFilter, el.factionFilter, el.sortSelect, el.clearFilters].forEach(control => { control.disabled = false; });
+    [el.searchInput, el.sortSelect, el.clearFilters].forEach(control => { control.disabled = false; });
+    el.dynamicFilters.querySelectorAll("select, input").forEach(control => { control.disabled = false; });
   }
 
   function renderCards() {
     if (!state.cards.length) return;
     const query = el.searchInput.value.trim().toLowerCase();
-    const type = el.typeFilter.value;
-    const faction = el.factionFilter.value;
     const sort = el.sortSelect.value;
     let cards = state.cards.filter(card => {
-      if (type && card.type !== type) return false;
-      if (faction && card.faction !== faction) return false;
+      for (const definition of state.filterDefinitions) {
+        if (definition.type === "select") {
+          const control = [...el.dynamicFilters.querySelectorAll("select[data-filter-key]")].find(item => item.dataset.filterKey === definition.key);
+          const selected = control?.value || "";
+          if (selected && card.row[definition.key] !== selected) return false;
+        } else {
+          const rangeControls = [...el.dynamicFilters.querySelectorAll("input[data-filter-key]")].filter(item => item.dataset.filterKey === definition.key);
+          const minControl = rangeControls.find(item => item.dataset.rangeEnd === "min");
+          const maxControl = rangeControls.find(item => item.dataset.rangeEnd === "max");
+          const value = parseNumericValue(card.row[definition.key]);
+          const min = minControl?.value === "" ? null : Number(minControl?.value);
+          const max = maxControl?.value === "" ? null : Number(maxControl?.value);
+          if (min !== null && Number.isFinite(min) && (value === null || value < min)) return false;
+          if (max !== null && Number.isFinite(max) && (value === null || value > max)) return false;
+        }
+      }
       if (!query) return true;
       return Object.values(card.row).some(value => String(value).toLowerCase().includes(query));
     });
@@ -331,7 +378,7 @@
     el.emptyState.hidden = cards.length > 0;
     el.cardCount.textContent = `${cards.length.toLocaleString()} of ${state.cards.length.toLocaleString()} cards`;
     if (cards.length) setStatus(`${cards.length.toLocaleString()} cards shown`);
-    else setStatus("No cards match the current filters.");
+    else setStatus("No cards match the current search and filters.");
   }
 
   function compareIds(a, b) {
@@ -362,14 +409,14 @@
     title.textContent = card.name;
     const subtitle = document.createElement("span");
     subtitle.className = "card-row-subtitle";
-    subtitle.textContent = [card.id, card.description].filter(Boolean).join(" · ");
+    subtitle.textContent = card.idKey ? `${card.idKey}: ${card.id}` : "";
     main.append(title, subtitle);
     const tags = document.createElement("span");
     tags.className = "card-row-tags";
-    [card.type, card.faction, card.rarity].filter(Boolean).slice(0, 3).forEach(value => {
+    state.filterDefinitions.filter(item => item.type === "select" && card.row[item.key]).slice(0, 3).forEach(definition => {
       const tag = document.createElement("span");
       tag.className = "tag";
-      tag.textContent = value;
+      tag.textContent = `${definition.label}: ${card.row[definition.key]}`;
       tags.append(tag);
     });
     const arrow = document.createElement("span");
@@ -384,9 +431,8 @@
   function openCardDetails(card) {
     state.selectedCard = card;
     state.selectedArtworkIndex = 0;
-    el.detailId.textContent = card.id ? `CARD ${card.id}` : "CARD";
+    el.detailId.textContent = card.idKey ? `${card.idKey}: ${card.id}` : `CARD ${card.id}`;
     el.detailTitle.textContent = card.name;
-    el.detailSummary.textContent = card.description || "No description is available for this card.";
     renderDetailArtwork(card);
     renderDetailFields(card);
     if (!el.detailDialog.open) el.detailDialog.showModal();
@@ -430,6 +476,7 @@
       button.addEventListener("click", () => {
         state.selectedArtworkIndex = index;
         mainImage.src = fileUrl(path);
+        mainImage.alt = `${card.name} artwork ${index + 1}`;
         el.thumbnailStrip.querySelectorAll("button").forEach((item, itemIndex) => item.classList.toggle("active", itemIndex === index));
       });
       el.thumbnailStrip.append(button);
@@ -438,9 +485,9 @@
 
   function renderDetailFields(card) {
     el.detailFields.replaceChildren();
-    const summaryKey = findAliasKey(Object.keys(card.row), "description");
-    Object.entries(card.row).forEach(([key, value]) => {
-      if (!String(value).trim() || key === summaryKey) return;
+    state.headers.forEach(key => {
+      const value = card.row[key];
+      if (value === undefined || value === "" || key === card.nameKey) return;
       const row = document.createElement("div");
       row.className = "detail-field";
       const label = document.createElement("div");
@@ -480,6 +527,33 @@
     el.artworkIndex.textContent = `${state.selectedArtworkIndex + 1} / ${card.artworks.length}`;
     el.previousArtwork.disabled = card.artworks.length < 2;
     el.nextArtwork.disabled = card.artworks.length < 2;
+  }
+
+  function fileUrl(path) {
+    if (/^https?:\/\//i.test(path)) return path;
+    const { owner, name, branch } = state.config.repository;
+    return `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/${encodeURIComponent(branch)}/${path.split("/").map(encodeURIComponent).join("/")}`;
+  }
+
+  function normalizeHeader(value) {
+    return String(value || "").toLowerCase().trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  }
+
+  function looksLikeNameHeader(value) {
+    const header = normalizeHeader(value);
+    return /(^|\b)(card\s*)?(name|title)(\b|$)/.test(header) || /^(card|character|unit)\s*(name|title)?$/i.test(header);
+  }
+
+  function normalizeSlug(value) {
+    return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  }
+
+  function containsWholeSlug(haystack, needle) {
+    return (`-${haystack}-`).includes(`-${needle}-`);
+  }
+
+  function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
 
   function setStatus(message, isError = false) {
