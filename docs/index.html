@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f1">
+  <meta name="description" content="Browse the BoY trading card collection.">
+  <title>BoY — Card Catalogue</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-block">
+      <a class="brand" href="./" aria-label="BoY Card Catalogue home">BoY</a>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="page-name">Card catalogue</span>
+    </div>
+    <a class="repo-link" id="repoLink" href="https://github.com/OmelettSqrt361/BoY-cloud" target="_blank" rel="noopener noreferrer">Repository <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main class="page-shell">
+    <section class="intro" aria-labelledby="pageTitle">
+      <div>
+        <p class="eyebrow">BOY · TCG WIP</p>
+        <h1 id="pageTitle">Card catalogue</h1>
+        <p class="intro-copy">Browse the cards, search their details, and view the artwork.</p>
+      </div>
+      <p class="card-count" id="cardCount" aria-live="polite">Loading cards…</p>
+    </section>
+
+    <section class="filters" aria-label="Card filters">
+      <label class="search-field">
+        <span class="sr-only">Search cards</span>
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input id="searchInput" type="search" placeholder="Search cards…" autocomplete="off" disabled>
+      </label>
+      <label class="filter-field" id="typeFilterWrap" hidden>
+        <span>Type</span>
+        <select id="typeFilter" disabled><option value="">All types</option></select>
+      </label>
+      <label class="filter-field" id="factionFilterWrap" hidden>
+        <span>Faction</span>
+        <select id="factionFilter" disabled><option value="">All factions</option></select>
+      </label>
+      <label class="filter-field sort-field">
+        <span>Sort</span>
+        <select id="sortSelect" disabled>
+          <option value="name-asc">Name A–Z</option>
+          <option value="name-desc">Name Z–A</option>
+          <option value="id-asc">ID ascending</option>
+          <option value="id-desc">ID descending</option>
+        </select>
+      </label>
+      <button class="clear-button" id="clearFilters" type="button" disabled>Reset</button>
+    </section>
+
+    <div class="status-line" id="statusLine" role="status">Connecting to the repository…</div>
+
+    <section class="card-list" id="cardList" aria-label="Cards"></section>
+
+    <section class="empty-state" id="emptyState" hidden>
+      <p class="empty-title">No cards found</p>
+      <p>Try changing the search or filters.</p>
+    </section>
+
+    <footer class="site-footer">
+      <span>BoY · Work in progress</span>
+      <span>Card data is read directly from the project repository.</span>
+    </footer>
+  </main>
+
+  <dialog class="detail-dialog" id="detailDialog" aria-labelledby="detailTitle">
+    <div class="dialog-header">
+      <div class="dialog-heading">
+        <p class="eyebrow" id="detailId"></p>
+        <h2 id="detailTitle">Card details</h2>
+      </div>
+      <button class="icon-button" id="closeDetail" type="button" aria-label="Close card details">×</button>
+    </div>
+    <div class="detail-body">
+      <div class="detail-art-column">
+        <div class="detail-main-art" id="detailMainArt">
+          <div class="art-placeholder">Artwork not found</div>
+        </div>
+        <button class="secondary-button" id="openArtwork" type="button" hidden>View artwork</button>
+        <div class="alternate-artworks" id="alternateArtworks" hidden>
+          <p class="section-label">Other artwork</p>
+          <div class="thumbnail-strip" id="thumbnailStrip"></div>
+        </div>
+      </div>
+      <div class="detail-info">
+        <div class="detail-summary" id="detailSummary"></div>
+        <div class="detail-fields" id="detailFields"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="artwork-dialog" id="artworkDialog" aria-label="Artwork viewer">
+    <div class="artwork-toolbar">
+      <div class="artwork-caption" id="artworkCaption">Artwork</div>
+      <div class="artwork-actions">
+        <a class="text-action" id="openOriginal" href="#" target="_blank" rel="noopener noreferrer">Open original ↗</a>
+        <button class="icon-button inverse" id="closeArtwork" type="button" aria-label="Close artwork viewer">×</button>
+      </div>
+    </div>
+    <div class="artwork-stage">
+      <button class="art-nav previous" id="previousArtwork" type="button" aria-label="Previous artwork">‹</button>
+      <img id="largeArtwork" alt="Card artwork">
+      <button class="art-nav next" id="nextArtwork" type="button" aria-label="Next artwork">›</button>
+    </div>
+    <p class="artwork-index" id="artworkIndex"></p>
+  </dialog>
+
+  <noscript><p class="noscript">This catalogue needs JavaScript enabled to load the card data.</p></noscript>
+</body>
+</html>

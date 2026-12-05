@@ -1,0 +1,25 @@
+{
+  "repository": {
+    "owner": "OmelettSqrt361",
+    "name": "BoY-cloud",
+    "branch": "main"
+  },
+  "workbook": {
+    "path": "",
+    "filename": "MainTable.xlsx",
+    "preferredSheet": "MainTable"
+  },
+  "assetRoots": [
+    "artwork/",
+    "cards/"
+  ],
+  "fieldAliases": {
+    "id": ["id", "card id", "card no", "card number", "number", "no", "code"],
+    "name": ["name", "card name", "title", "card title"],
+    "type": ["type", "card type", "category", "kind"],
+    "faction": ["faction", "clan", "nation", "race", "class", "element"],
+    "rarity": ["rarity", "rank", "tier"],
+    "description": ["description", "effect", "ability", "rules text", "card text", "text", "flavour text", "flavor text"],
+    "artwork": ["artwork", "artwork path", "image", "image path", "illustration", "illustration path"]
+  }
+}
